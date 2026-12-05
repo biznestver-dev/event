@@ -38,3 +38,307 @@
     transform: translateY(-2px);
     box-shadow: 0 8px 16px -4px rgba(59, 130, 246, 0.5);
 }
+
+/* Month picker */
+.month-picker {
+    height: 44px;
+    margin-bottom: 12px;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 12px;
+    background: rgba(17, 24, 39, 0.68);
+    overflow: hidden;
+}
+
+.month-nav-btn,
+.month-current-btn {
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: #cbd5e1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.month-current-btn {
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: capitalize;
+}
+
+.month-nav-btn {
+    color: #38bdf8;
+}
+
+.month-nav-btn:active,
+.month-current-btn:active {
+    background: rgba(56, 189, 248, 0.1);
+}
+
+/* App tab shell */
+body.app-tab-view {
+    height: 100dvh;
+    overflow: hidden;
+}
+
+body.app-tab-view #bottom-navigation {
+    display: block;
+}
+
+body.app-tab-projects #share-all-view,
+body.app-tab-projects #backup-view,
+body.app-tab-projects #actions-view,
+body.app-tab-finance #app-header,
+body.app-tab-team #app-header,
+body.app-tab-team #dashboard-view,
+body.app-tab-more #app-header,
+body.app-tab-more #dashboard-view,
+body.app-tab-more #filter-view,
+body.app-tab-more #timeline-view,
+body.app-tab-more #project-content {
+    display: none !important;
+}
+
+body.app-tab-finance #dashboard-view,
+body.app-tab-projects #dashboard-view {
+    display: grid !important;
+}
+
+.bottom-nav-inner {
+    height: calc(68px + env(safe-area-inset-bottom));
+    padding: 8px 8px env(safe-area-inset-bottom);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    background: rgba(10, 12, 18, 0.94);
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+.bottom-nav-item {
+    min-width: 0;
+    height: 52px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #7f8a9d;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    transition: color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.bottom-nav-item svg {
+    flex-shrink: 0;
+}
+
+.bottom-nav-item.active {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.09);
+}
+
+.bottom-nav-item:active {
+    transform: scale(0.94);
+}
+
+.app-tab-main {
+    height: calc(100dvh - 68px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+}
+
+.app-tab-main::-webkit-scrollbar {
+    display: none;
+}
+
+body.app-tab-finance #filter-view,
+body.app-tab-finance #timeline-view,
+body.app-tab-finance #share-all-view,
+body.app-tab-finance #backup-view,
+body.app-tab-finance #actions-view,
+body.app-tab-team #filter-view,
+body.app-tab-team #timeline-view,
+body.app-tab-team #share-all-view,
+body.app-tab-team #backup-view,
+body.app-tab-team #actions-view,
+body.app-tab-more #filter-view,
+body.app-tab-more #timeline-view,
+body.app-tab-more #project-content {
+    display: none !important;
+}
+
+body.app-tab-finance #project-content,
+body.app-tab-team #project-content {
+    display: block !important;
+    opacity: 1 !important;
+}
+
+body.app-tab-finance #project-content > div > div:first-child,
+body.app-tab-finance #project-content > div > div:nth-child(2),
+body.app-tab-finance #project-team-container,
+body.app-tab-finance #open-details-modal-btn,
+body.app-tab-finance #open-details-modal-btn,
+body.app-tab-finance #open-details-modal-btn,
+body.app-tab-finance #project-content > div > div:last-child,
+body.app-tab-team #project-content > div > div:first-child,
+body.app-tab-team #project-content > div > div:nth-child(2),
+body.app-tab-team #finance-block,
+body.app-tab-team #project-content > div > div:last-child {
+    display: none !important;
+}
+
+body.app-tab-finance #finance-block,
+body.app-tab-team #project-team-container {
+    display: block !important;
+}
+
+body.app-tab-more #share-all-view {
+    display: flex !important;
+}
+
+body.app-tab-more #backup-view {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+body.app-tab-more #actions-view {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+body.app-tab-more #backup-view > *,
+body.app-tab-more #actions-view > * {
+    width: 100%;
+    min-width: 0;
+}
+
+body.app-tab-more #backup-view button,
+body.app-tab-more #backup-view label,
+body.app-tab-more #actions-view button,
+body.app-tab-more #actions-view label {
+    min-height: 64px;
+    height: 64px;
+    padding-left: 4px;
+    padding-right: 4px;
+    white-space: normal;
+}
+
+body.app-tab-finance #project-content,
+body.app-tab-team #project-content {
+    padding-bottom: 12px;
+}
+
+body.app-tab-finance #project-content > div,
+body.app-tab-team #project-content > div {
+    padding: 14px;
+}
+
+/* Refined motion system */
+@keyframes ekViewIn {
+    0% { opacity: 0; transform: translateY(8px) scale(0.992); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ekCardIn {
+    0% { opacity: 0; transform: translateY(10px) scale(0.94); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ekModalIn {
+    0% { opacity: 0; transform: translateY(18px) scale(0.96); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ekTabPulse {
+    0% { transform: scale(0.94); }
+    100% { transform: scale(1); }
+}
+
+.app-tab-main.app-view-enter {
+    animation: ekViewIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.month-card-enter {
+    opacity: 0;
+    animation: ekCardIn 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.date-icon {
+    will-change: transform;
+}
+
+.date-icon.active {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.bottom-nav-item {
+    position: relative;
+    overflow: hidden;
+}
+
+.bottom-nav-item.active {
+    animation: ekTabPulse 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bottom-nav-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: 3px;
+    width: 14px;
+    height: 2px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.9;
+}
+
+#project-content:not(.hidden) {
+    animation: ekViewIn 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.date-icon.month-card-enter,
+.date-icon.month-card-enter.active {
+    animation: ekCardIn 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+#date-modal.flex > #date-modal-content,
+#details-modal.flex > div,
+#transport-modal.flex > div {
+    animation: ekModalIn 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.month-picker,
+#project-content {
+    transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 1ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 1ms !important;
+    }
+}
+
+@media (min-width: 721px) {
+    .bottom-nav-inner {
+        max-width: 680px;
+        margin: 0 auto;
+        border-left: 1px solid rgba(148, 163, 184, 0.14);
+        border-right: 1px solid rgba(148, 163, 184, 0.14);
+        border-radius: 16px 16px 0 0;
+    }
+}

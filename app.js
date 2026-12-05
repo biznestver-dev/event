@@ -40,6 +40,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const timeline = document.getElementById('projects-timeline');
 
+    const bottomNavigation = document.getElementById('bottom-navigation');
+    const appModalIds = new Set(['details-modal', 'date-modal', 'transport-modal']);
+
+    if (bottomNavigation) {
+        const appMain = document.createElement('main');
+        appMain.id = 'app-tab-main';
+        appMain.className = 'app-tab-main';
+        document.body.insertBefore(appMain, bottomNavigation);
+
+        Array.from(document.body.children).forEach((child) => {
+            if (child === appMain || child === bottomNavigation || appModalIds.has(child.id)) return;
+            appMain.appendChild(child);
+        });
+
+        document.body.classList.add('app-tab-view');
+
+        const setAppTab = (tabName) => {
+            const allowedTabs = ['projects', 'finance', 'team', 'more'];
+            const activeTab = allowedTabs.includes(tabName) ? tabName : 'projects';
+
+            document.body.classList.remove('app-tab-projects', 'app-tab-finance', 'app-tab-team', 'app-tab-more');
+            document.body.classList.add(`app-tab-${activeTab}`);
+
+            bottomNavigation.querySelectorAll('[data-app-tab]').forEach((button) => {
+                const isActive = button.dataset.appTab === activeTab;
+                button.classList.toggle('active', isActive);
+                if (isActive) button.setAttribute('aria-current', 'page');
+                else button.removeAttribute('aria-current');
+            });
+
+            appMain.classList.remove('app-view-enter');
+            void appMain.offsetWidth;
+            appMain.classList.add('app-view-enter');
+            appMain.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        bottomNavigation.querySelectorAll('[data-app-tab]').forEach((button) => {
+            button.addEventListener('click', () => setAppTab(button.dataset.appTab));
+        });
+
+        setAppTab('projects');
+    }
+
     const PREDEFINED_TEAM = [
         'Зломанов Олег Викторович',
         'Дубовой Андрей Николаевич',
@@ -50,6 +93,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeProjects = [];
     let selectedProjectId = null;
     let isEditMode = false;
+    let selectedMonthKey = '';
     let currentDashFilter = 'Все проекты';
 
     const updateAppBtn = document.getElementById('update-app-btn');
@@ -734,6 +778,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             activeProjects.sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b));
             selectedProjectId = projectData.id;
+            selectedMonthKey = getProjectMonthKey(projectData);
 
             syncData(projectData, null);
             renderTimeline();
@@ -742,23 +787,75 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function getProjectMonthKey(project) {
+        const firstDate = Array.isArray(project?.dates) && project.dates.length > 0 ? project.dates[0].date : '';
+        const date = new Date(firstDate);
+        return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function shiftSelectedMonth(offset) {
+        if (!selectedMonthKey) {
+            const now = new Date();
+            selectedMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        }
+        const [year, month] = selectedMonthKey.split('-').map(Number);
+        const next = new Date(year, month - 1 + offset, 1);
+        selectedMonthKey = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
+        renderTimeline();
+    }
+
+    const monthPrevBtn = document.getElementById('month-prev-btn');
+    const monthNextBtn = document.getElementById('month-next-btn');
+    const monthCurrentBtn = document.getElementById('month-current-btn');
+    if (monthPrevBtn) monthPrevBtn.addEventListener('click', () => shiftSelectedMonth(-1));
+    if (monthNextBtn) monthNextBtn.addEventListener('click', () => shiftSelectedMonth(1));
+    if (monthCurrentBtn) {
+        monthCurrentBtn.addEventListener('click', () => {
+            const now = new Date();
+            selectedMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            renderTimeline();
+        });
+    }
+
     function renderTimeline() {
         if (!timeline) return;
         const projectContent = document.getElementById('project-content');
+        const monthCurrentBtn = document.getElementById('month-current-btn');
         timeline.innerHTML = '';
 
-        if (activeProjects.length > 0) {
+        if (!selectedMonthKey) {
+            if (activeProjects.length > 0) {
+                const selectedProject = activeProjects.find((project) => project.id === selectedProjectId) || activeProjects[0];
+                selectedMonthKey = getProjectMonthKey(selectedProject);
+            } else {
+                const now = new Date();
+                selectedMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            }
+        }
+
+        if (selectedMonthKey && monthCurrentBtn) {
+            const [year, month] = selectedMonthKey.split('-').map(Number);
+            monthCurrentBtn.textContent = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+        }
+
+        const monthProjects = activeProjects.filter((project) => getProjectMonthKey(project) === selectedMonthKey);
+
+        if (monthProjects.length > 0) {
+            if (!monthProjects.some((project) => project.id === selectedProjectId)) {
+                selectedProjectId = monthProjects[0].id;
+                updateContentArea();
+            }
             if (projectContent) {
                 projectContent.classList.remove('hidden');
                 setTimeout(() => projectContent.classList.remove('opacity-0'), 50);
             }
         } else {
             if (projectContent) projectContent.classList.add('hidden', 'opacity-0');
-            timeline.innerHTML = `<div class="col-span-4 text-center text-gray-500 text-sm py-4 border border-dashed border-gray-800 rounded-2xl">Нажмите +, чтобы добавить проект</div>`;
+            timeline.innerHTML = `<div class="col-span-4 text-center text-gray-500 text-sm py-4 border border-dashed border-gray-800 rounded-2xl">В этом месяце нет проектов</div>`;
             return;
         }
 
-        activeProjects.forEach((project) => {
+        monthProjects.forEach((project) => {
             const isActive = project.id === selectedProjectId;
             const icon = document.createElement('button');
             const firstDateStr = Array.isArray(project.dates) && project.dates[0] ? project.dates[0].date : '';
@@ -772,7 +869,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const multiBadge = datesCount > 1 ? `<div class="absolute top-1 right-1 bg-sky-500 text-white text-[9px] font-bold px-1 rounded-full shadow">+${datesCount - 1}</div>` : '';
 
             const borderStyle = project.isPaid && !isActive ? 'border-green-500/40 text-green-400 bg-green-900/10' : 'border-white/10 text-gray-300 bg-gray-800/60';
-            icon.className = `date-icon w-full rounded-2xl flex flex-col items-center justify-center border outline-none shadow-sm backdrop-blur-md ${isActive ? 'active text-white' : borderStyle}`;
+            icon.className = `date-icon month-card-enter w-full rounded-2xl flex flex-col items-center justify-center border outline-none shadow-sm backdrop-blur-md ${isActive ? 'active text-white' : borderStyle}`;
+            icon.style.animationDelay = `${monthProjects.indexOf(project) * 55}ms`;
             icon.innerHTML = `
                 ${multiBadge}
                 <span class="text-[9px] uppercase font-extrabold ${isActive ? 'text-sky-100' : 'text-sky-400'} tracking-wider z-10">${escapeHtml(weekday)}</span>
@@ -821,7 +919,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     locHtml += `<div class="flex items-start gap-2 mb-1"><div class="w-4 h-4 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 mt-0.5 border border-red-500/30"><span class="text-[10px] font-bold">M</span></div><span class="text-[13px] text-gray-200 font-medium">${escapeHtml(project.metro)}</span></div>`;
                 }
                 if (project.address) {
-                    locHtml += `<iframe src="https://yandex.ru/map-widget/v1/?text=${encodeURIComponent(project.address)}&z=15" width="100%" height="180" frameborder="0" allowfullscreen="true" class="rounded-xl border border-white/10 opacity-90 shadow-lg mt-1 pointer-events-auto"></iframe>`;
+                    locHtml += `<div class="mt-2"><a href="https://yandex.ru/maps/?text=${encodeURIComponent(project.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-[11px] text-sky-300 font-bold"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Открыть в Яндекс.Картах</a></div>`;
                 }
                 locHtml += `</div>`;
                 locContainer.innerHTML = locHtml;
@@ -890,9 +988,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (!d.date || Number.isNaN(dateObj.getTime())) {
                             throw new Error('Некорректная дата');
                         }
+                        const weatherController = new AbortController();
+                        const weatherTimeout = window.setTimeout(() => weatherController.abort(), 8000);
                         const res = await fetch(
-                            `https://api.open-meteo.com/v1/forecast?latitude=55.7522&longitude=37.6156&daily=weathercode,temperature_2m_max,sunrise,sunset&timezone=Europe%2FMoscow&start_date=${encodeURIComponent(d.date)}&end_date=${encodeURIComponent(d.date)}`
+                            `https://api.open-meteo.com/v1/forecast?latitude=55.7522&longitude=37.6156&daily=weathercode,temperature_2m_max,sunrise,sunset&timezone=Europe%2FMoscow&start_date=${encodeURIComponent(d.date)}&end_date=${encodeURIComponent(d.date)}`,
+                            { signal: weatherController.signal }
                         );
+                        window.clearTimeout(weatherTimeout);
+                        if (!res.ok) throw new Error(`Ошибка прогноза: ${res.status}`);
                         const data = await res.json();
 
                         if (data.daily && data.daily.weathercode && data.daily.weathercode.length > 0) {
