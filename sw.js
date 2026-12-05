@@ -1,4 +1,4 @@
-const CACHE_NAME = 'event-kremlin-v2';
+const CACHE_NAME = 'event-kremlin-v3';
 const urlsToCache = [
   './',
   './index.html',
@@ -17,14 +17,21 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+
+  const isSameOrigin = new URL(event.request.url).origin === self.location.origin;
+  if (!isSameOrigin) return;
+
   event.respondWith(
-    caches.match(event.request)
+    fetch(event.request)
       .then(response => {
-        if (response) {
-          return response;
+        if (response && response.ok) {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseClone));
         }
-        return fetch(event.request);
+        return response;
       })
+      .catch(() => caches.match(event.request))
   );
 });
 
