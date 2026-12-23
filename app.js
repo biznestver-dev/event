@@ -208,8 +208,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (Array.isArray(parsed)) {
                 activeProjects = parsed;
                 activeProjects.sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b));
-                if (activeProjects.length > 0) {
-                    selectedProjectId = activeProjects[0].id;
+                const initialSelection = getDefaultProjectSelection(activeProjects);
+                if (initialSelection) {
+                    selectedProjectId = initialSelection.project.id;
+                    selectedMonthKey = getProjectMonthKey(initialSelection.project, initialSelection.date);
                 }
             }
         } catch (e) {
@@ -463,11 +465,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     .filter((p) => p && typeof p === 'object');
                 activeProjects.sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b));
                 if (activeProjects.length > 0 && !activeProjects.some((p) => p.id === selectedProjectId)) {
-                    selectedProjectId = activeProjects[0].id;
+                    const initialSelection = getDefaultProjectSelection(activeProjects);
+                    selectedProjectId = initialSelection?.project.id || null;
+                    selectedMonthKey = initialSelection
+                        ? getProjectMonthKey(initialSelection.project, initialSelection.date)
+                        : '';
                 }
                 localStorage.setItem('amProdData', JSON.stringify(activeProjects));
                 renderDashboardFilters();
                 renderTimeline();
+                renderUpcomingProjects();
                 if (selectedProjectId) updateContentArea();
                 updateDashboard();
                 scheduleProjectReminders();
@@ -635,6 +642,33 @@ document.addEventListener('DOMContentLoaded', () => {
         return Number.isNaN(ts) ? Number.MAX_SAFE_INTEGER : ts;
     }
 
+    function getUpcomingProjectDate(project) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return (Array.isArray(project.dates) ? project.dates : [])
+            .map((item) => {
+                const date = new Date(item?.date);
+                if (Number.isNaN(date.getTime())) return null;
+                date.setHours(0, 0, 0, 0);
+                return { value: item.date, timestamp: date.getTime() };
+            })
+            .filter((item) => item && item.timestamp >= today.getTime())
+            .sort((a, b) => a.timestamp - b.timestamp)[0]?.value || '';
+    }
+
+    function findNearestUpcomingProject(projects) {
+        return projects
+            .map((project) => ({ project, date: getUpcomingProjectDate(project) }))
+            .filter(({ project, date }) => date && getStatusLabel(getProjectStatus(project)) !== 'Отменён')
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0] || null;
+    }
+
+    function getDefaultProjectSelection(projects) {
+        const nearestProject = findNearestUpcomingProject(projects);
+        const project = nearestProject?.project || projects[0] || null;
+        return project ? { project, date: nearestProject?.date || '' } : null;
+    }
+
     function projectMatchesQuickFilter(project) {
         if (quickFilter === 'paid') return Boolean(project.isPaid);
         if (quickFilter === 'unpaid') return !project.isPaid;
@@ -656,21 +690,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderUpcomingProjects() {
         const container = document.getElementById('upcoming-projects');
-        if (!container) return;
+        const section = document.getElementById('upcoming-view');
+        if (!container || !section) return;
         const now = new Date();
         now.setHours(0, 0, 0, 0);
         const upcoming = activeProjects
             .filter((project) => projectMatchesSearch(project) && projectMatchesQuickFilter(project) && getStatusLabel(getProjectStatus(project)) !== 'Отменён')
             .filter((project) => getProjectEndTimestamp(project) >= now.getTime())
-            .sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b))
+            .sort((a, b) => {
+                const dateA = getUpcomingProjectDate(a);
+                const dateB = getUpcomingProjectDate(b);
+                const timestampA = dateA ? new Date(dateA).getTime() : getProjectEndTimestamp(a);
+                const timestampB = dateB ? new Date(dateB).getTime() : getProjectEndTimestamp(b);
+                return timestampA - timestampB;
+            })
             .slice(0, 8);
         container.innerHTML = '';
         if (upcoming.length === 0) {
-            container.innerHTML = '<div class="text-xs text-gray-500 py-3">Нет ближайших проектов</div>';
+            section.classList.add('hidden');
             return;
         }
+        section.classList.remove('hidden');
         upcoming.forEach((project) => {
-            const date = new Date(project.dates?.[0]?.date);
+            const projectDate = getUpcomingProjectDate(project) || project.dates?.[0]?.date;
+            const date = new Date(projectDate);
             const dateLabel = Number.isNaN(date.getTime())
                 ? 'Дата не указана'
                 : new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date);
@@ -686,7 +729,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="text-[9px] text-gray-500 mt-1 truncate">${escapeHtml(getStatusLabel(getProjectStatus(project)))}</div>`;
             card.addEventListener('click', () => {
                 selectedProjectId = project.id;
-                selectedMonthKey = getProjectMonthKey(project);
+                selectedMonthKey = getProjectMonthKey(project, projectDate);
                 renderTimeline();
                 renderUpcomingProjects();
                 updateContentArea();
@@ -722,6 +765,18 @@ document.addEventListener('DOMContentLoaded', () => {
             renderUpcomingProjects();
         });
     });
+    const quickFilterViewport = document.getElementById('quick-filter-viewport');
+    const quickFilters = document.getElementById('quick-filters');
+    if (quickFilterViewport && quickFilters) {
+        const updateQuickFilterHint = () => {
+            const canScroll = quickFilters.scrollWidth > quickFilters.clientWidth + 2;
+            const atEnd = quickFilters.scrollLeft + quickFilters.clientWidth >= quickFilters.scrollWidth - 2;
+            quickFilterViewport.classList.toggle('has-more-filters', canScroll && !atEnd);
+        };
+        quickFilters.addEventListener('scroll', updateQuickFilterHint, { passive: true });
+        window.addEventListener('resize', updateQuickFilterHint);
+        updateQuickFilterHint();
+    }
 
     const openModal = (editMode = false) => {
         isEditMode = editMode;
@@ -760,10 +815,6 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const addDateBtn = document.getElementById('add-date-btn');
-    const floatingAddBtn = document.getElementById('floating-add-btn');
-    if (floatingAddBtn) {
-        floatingAddBtn.addEventListener('click', () => addDateBtn?.click());
-    }
     if (addDateBtn) {
         addDateBtn.addEventListener('click', () => {
             titleInput.value = '';
@@ -1050,8 +1101,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function getProjectMonthKey(project) {
-        const firstDate = Array.isArray(project?.dates) && project.dates.length > 0 ? project.dates[0].date : '';
+    function getProjectMonthKey(project, dateValue = '') {
+        const firstDate = dateValue || (Array.isArray(project?.dates) && project.dates.length > 0 ? project.dates[0].date : '');
         const date = new Date(firstDate);
         return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     }
@@ -1082,13 +1133,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const clearDateFilterBtn = document.querySelector('#clear-date-filter');
     if (clearDateFilterBtn) {
         clearDateFilterBtn.addEventListener('click', () => {
-            if (activeProjects.length > 0) {
-                selectedMonthKey = getProjectMonthKey(activeProjects[0]);
+            const initialSelection = getDefaultProjectSelection(activeProjects);
+            if (initialSelection) {
+                selectedProjectId = initialSelection.project.id;
+                selectedMonthKey = getProjectMonthKey(initialSelection.project, initialSelection.date);
             } else {
                 const now = new Date();
                 selectedMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             }
             renderTimeline();
+            if (selectedProjectId) updateContentArea();
+            renderUpcomingProjects();
         });
     }
 
@@ -1113,10 +1168,17 @@ document.addEventListener('DOMContentLoaded', () => {
             monthCurrentBtn.textContent = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
         }
         const clearDateFilterBtn = document.querySelector('#clear-date-filter');
-        if (clearDateFilterBtn) clearDateFilterBtn.classList.toggle('hidden', activeProjects.length === 0);
+        const initialSelection = getDefaultProjectSelection(activeProjects);
+        const defaultMonthKey = initialSelection
+            ? getProjectMonthKey(initialSelection.project, initialSelection.date)
+            : '';
+        if (clearDateFilterBtn) {
+            clearDateFilterBtn.classList.toggle('hidden', !defaultMonthKey || selectedMonthKey === defaultMonthKey);
+        }
 
         const monthProjects = activeProjects.filter((project) =>
-            getProjectMonthKey(project) === selectedMonthKey &&
+            Array.isArray(project.dates) &&
+            project.dates.some((date) => getProjectMonthKey(project, date?.date) === selectedMonthKey) &&
             projectMatchesSearch(project) &&
             projectMatchesQuickFilter(project)
         );
@@ -1139,14 +1201,15 @@ document.addEventListener('DOMContentLoaded', () => {
         monthProjects.forEach((project) => {
             const isActive = project.id === selectedProjectId;
             const icon = document.createElement('button');
-            const firstDateStr = Array.isArray(project.dates) && project.dates[0] ? project.dates[0].date : '';
+            const datesInMonth = project.dates.filter((date) => getProjectMonthKey(project, date?.date) === selectedMonthKey);
+            const firstDateStr = datesInMonth[0]?.date || '';
             const firstDate = new Date(firstDateStr);
             const isValidDate = !Number.isNaN(firstDate.getTime());
 
             const day = isValidDate ? firstDate.getDate() : '—';
             const month = isValidDate ? new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(firstDate).replace('.', '') : '';
             const weekday = isValidDate ? new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(firstDate) : '';
-            const datesCount = Array.isArray(project.dates) ? project.dates.length : 0;
+            const datesCount = datesInMonth.length;
             const multiBadge = datesCount > 1 ? `<div class="absolute top-1 right-1 bg-sky-500 text-white text-[9px] font-bold px-1 rounded-full shadow">+${datesCount - 1}</div>` : '';
 
             const borderStyle = project.isPaid && !isActive ? 'border-green-500/40 text-green-400 bg-green-900/10' : 'border-white/10 text-gray-300 bg-gray-800/60';

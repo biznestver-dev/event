@@ -39,6 +39,21 @@
     box-shadow: 0 8px 16px -4px rgba(59, 130, 246, 0.5);
 }
 
+#dashboard-view > div {
+    animation: none;
+    border-width: 1px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+
+.date-icon:not(.active) {
+    animation: none !important;
+    box-shadow: none;
+}
+
+.date-icon:not(.active)::before {
+    display: none;
+}
+
 /* Month picker */
 .month-picker {
     height: 44px;
@@ -98,6 +113,22 @@
     color: #7dd3fc;
 }
 
+.quick-filter-viewport {
+    position: relative;
+    overflow: hidden;
+}
+
+.quick-filter-viewport.has-more-filters::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 28px;
+    background: linear-gradient(90deg, transparent, #030712);
+    pointer-events: none;
+}
+
 .upcoming-card {
     flex: 0 0 168px;
     min-height: 62px;
@@ -152,15 +183,24 @@ body.app-tab-view #bottom-navigation {
     display: block;
 }
 
-body.app-tab-finance #floating-add-btn,
-body.app-tab-team #floating-add-btn,
-body.app-tab-more #floating-add-btn {
-    display: none !important;
+body.app-tab-projects #actions-view {
+    display: flex !important;
+    justify-content: flex-end;
+    margin-bottom: 12px;
+}
+
+body.app-tab-projects #actions-view > #add-date-btn {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    justify-content: center;
 }
 
 body.app-tab-projects #share-all-view,
 body.app-tab-projects #backup-view,
-body.app-tab-projects #actions-view,
+body.app-tab-projects #actions-view > label,
 body.app-tab-finance #app-header,
 body.app-tab-team #app-header,
 body.app-tab-team #dashboard-view,

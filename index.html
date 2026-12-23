@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-title" content="Event Kremlin">
     <link rel="apple-touch-icon" href="./icon.jpg">
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="./style.css?v=12">
+    <link rel="stylesheet" href="./style.css?v=14">
     
     <title>Event Production Kremlin</title>
     
@@ -185,12 +185,14 @@
                 <i data-lucide="x" class="w-4 h-4"></i>
             </button>
         </div>
-        <div id="quick-filters" class="flex gap-2 overflow-x-auto hidden-scrollbar" aria-label="Быстрые фильтры">
-            <button type="button" class="quick-filter active" data-filter="all">Все</button>
-            <button type="button" class="quick-filter" data-filter="today">Сегодня</button>
-            <button type="button" class="quick-filter" data-filter="week">Неделя</button>
-            <button type="button" class="quick-filter" data-filter="unpaid">Не оплачено</button>
-            <button type="button" class="quick-filter" data-filter="paid">Оплачено</button>
+        <div id="quick-filter-viewport" class="quick-filter-viewport">
+            <div id="quick-filters" class="flex gap-2 overflow-x-auto hidden-scrollbar" aria-label="Быстрые фильтры">
+                <button type="button" class="quick-filter active" data-filter="all">Все</button>
+                <button type="button" class="quick-filter" data-filter="today">Сегодня</button>
+                <button type="button" class="quick-filter" data-filter="week">Неделя</button>
+                <button type="button" class="quick-filter" data-filter="unpaid">Не оплачено</button>
+                <button type="button" class="quick-filter" data-filter="paid">Оплачено</button>
+            </div>
         </div>
     </div>
 
@@ -335,10 +337,6 @@
             </div>
         </div>
     </div>
-
-    <button id="floating-add-btn" type="button" class="fixed right-4 bottom-[82px] z-[45] w-14 h-14 rounded-full bg-gradient-to-br from-sky-500 to-purple-600 text-white shadow-2xl glow-purple flex items-center justify-center" title="Добавить проект">
-        <i data-lucide="plus" class="w-7 h-7"></i>
-    </button>
 
     <nav id="bottom-navigation" class="fixed bottom-0 left-0 right-0 z-[40]" aria-label="Основная навигация">
         <div class="bottom-nav-inner">
@@ -541,6 +539,6 @@
     <div id="toast-region" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-[80] w-[calc(100%-32px)] max-w-[420px] pointer-events-none"></div>
 
     <!-- Подключаем логику из app.js -->
-    <script src="app.js?v=18"></script>
+    <script src="app.js?v=21"></script>
 </body>
 </html>
