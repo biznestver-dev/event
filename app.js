@@ -1270,10 +1270,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     locHtml += `<div class="flex items-start gap-2 mb-2"><i data-lucide="map-pin" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i><a href="https://yandex.ru/maps/?text=${encodeURIComponent(project.address)}" target="_blank" rel="noopener noreferrer" class="text-[13px] text-sky-100 font-medium hover:text-sky-300 underline underline-offset-4 decoration-sky-500/30">${escapeHtml(project.address)}</a></div>`;
                 }
                 if (project.metro) {
-                    locHtml += `<div class="flex items-start gap-2 mb-1"><div class="w-4 h-4 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 mt-0.5 border border-red-500/30"><span class="text-[10px] font-bold">M</span></div><span class="text-[13px] text-gray-200 font-medium">${escapeHtml(project.metro)}</span></div>`;
+                    locHtml += `<div class="flex items-start gap-2 mb-1"><div class="w-4 h-4 rounded-full bg-red-500/20 text-red-500 flex items-center justify-center shrink-0 mt-0.5 border border-red-500/30"><i data-lucide="navigation" class="w-2.5 h-2.5"></i></div><span class="text-[13px] text-gray-200 font-medium"><span class="block text-[10px] text-gray-400 mb-0.5">Ближайший транспорт</span>${escapeHtml(project.metro)}</span></div>`;
                 }
                 if (project.address) {
-                    locHtml += `<div class="mt-2"><a href="https://yandex.ru/maps/?text=${encodeURIComponent(project.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-[11px] text-sky-300 font-bold"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Открыть в Яндекс.Картах</a></div>`;
+                    locHtml += `<div class="mt-2"><a href="https://yandex.ru/maps/?rtext=~${encodeURIComponent(project.address)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-[11px] text-sky-300 font-bold"><i data-lucide="route" class="w-3.5 h-3.5"></i> Построить маршрут</a><span class="block mt-1 text-[10px] text-gray-500">В Картах можно выбрать транспорт и посмотреть время в пути</span></div>`;
                 }
                 locHtml += `</div>`;
                 locContainer.innerHTML = locHtml;
