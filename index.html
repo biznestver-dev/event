@@ -175,6 +175,37 @@
             <div class="text-sm font-bold text-sky-300 drop-shadow" id="dash-total">0 ₽</div>
         </div>
     </div>
+
+    <div id="quick-access-view" class="px-4 mb-3 space-y-2 relative z-30">
+        <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-sky-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="project-search" type="search" autocomplete="off" placeholder="Поиск по проекту, контрагенту или адресу..."
+                   class="w-full bg-gray-900/80 border border-sky-500/20 text-white text-xs rounded-2xl py-3 pl-10 pr-10 outline-none focus:border-sky-500 transition-colors">
+            <button id="clear-project-search" type="button" class="hidden absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-white" title="Очистить поиск">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div id="quick-filters" class="flex gap-2 overflow-x-auto hidden-scrollbar" aria-label="Быстрые фильтры">
+            <button type="button" class="quick-filter active" data-filter="all">Все</button>
+            <button type="button" class="quick-filter" data-filter="today">Сегодня</button>
+            <button type="button" class="quick-filter" data-filter="week">Неделя</button>
+            <button type="button" class="quick-filter" data-filter="unpaid">Не оплачено</button>
+            <button type="button" class="quick-filter" data-filter="paid">Оплачено</button>
+        </div>
+    </div>
+
+    <div id="upcoming-view" class="px-4 mb-3">
+        <div class="flex items-center justify-between mb-2">
+            <div class="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Ближайшие проекты</div>
+            <button id="clear-date-filter" type="button" class="hidden text-[10px] text-sky-400 font-bold">Сбросить месяц</button>
+        </div>
+        <div id="upcoming-projects" class="flex gap-2 overflow-x-auto hidden-scrollbar pb-1"></div>
+    </div>
+
+    <div id="sync-status" class="mx-4 mb-3 hidden items-center justify-between bg-gray-900/60 border border-white/5 rounded-xl px-3 py-2 text-[10px] text-gray-400">
+        <span id="sync-status-text">Данные сохранены локально</span>
+        <span id="sync-status-time"></span>
+    </div>
     
     <div id="filter-view" class="px-4 mb-3 relative z-30">
         <div id="custom-dropdown-btn" class="w-full bg-gradient-to-r from-gray-900 via-slate-900 to-gray-900 text-white text-sm font-bold rounded-2xl py-3 px-4 outline-none glow-sky-warm flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all">
@@ -305,6 +336,10 @@
         </div>
     </div>
 
+    <button id="floating-add-btn" type="button" class="fixed right-4 bottom-[82px] z-[45] w-14 h-14 rounded-full bg-gradient-to-br from-sky-500 to-purple-600 text-white shadow-2xl glow-purple flex items-center justify-center" title="Добавить проект">
+        <i data-lucide="plus" class="w-7 h-7"></i>
+    </button>
+
     <nav id="bottom-navigation" class="fixed bottom-0 left-0 right-0 z-[40]" aria-label="Основная навигация">
         <div class="bottom-nav-inner">
             <button type="button" class="bottom-nav-item active" data-app-tab="projects" aria-current="page">
@@ -425,6 +460,16 @@
                 </div>
 
                 <div class="bg-gray-800/30 p-3 rounded-2xl border border-gray-700/50">
+                    <label for="new-project-status" class="text-[10px] text-gray-400 font-bold uppercase mb-2 ml-1 block">Статус проекта</label>
+                    <select id="new-project-status" class="w-full bg-gray-950 text-white text-sm rounded-xl p-3 outline-none border border-gray-700 block transition-colors focus:border-sky-500">
+                        <option value="preparation">Подготовка</option>
+                        <option value="in_progress">В работе</option>
+                        <option value="completed">Завершён</option>
+                        <option value="cancelled">Отменён</option>
+                    </select>
+                </div>
+
+                <div class="bg-gray-800/30 p-3 rounded-2xl border border-gray-700/50">
                     <div class="flex justify-between items-center mb-3 ml-1">
                         <div class="text-[10px] text-gray-400 font-bold uppercase">Команда и Гонорары (ФОТ)</div>
                         <div class="text-[10px] text-sky-300 font-bold bg-sky-900/30 px-2 py-0.5 rounded-xl border border-sky-500/30">ФОТ: <span id="team-total-calc">0</span> ₽</div>
@@ -479,7 +524,23 @@
         </div>
     </div>
 
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[70] bg-black/85 backdrop-blur-md items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div class="bg-gray-900 glow-sky-warm p-5 rounded-[2rem] w-full max-w-[360px] text-center">
+            <div id="confirm-icon" class="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="circle-help" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold mb-2">Подтверждение</h3>
+            <p id="confirm-message" class="text-xs text-gray-400 leading-relaxed mb-5"></p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="confirm-cancel" type="button" class="py-3 rounded-2xl bg-gray-800 text-gray-300 text-xs font-bold border border-white/10">Отмена</button>
+                <button id="confirm-action" type="button" class="py-3 rounded-2xl bg-gradient-to-r from-sky-600 to-purple-600 text-white text-xs font-bold glow-purple">Продолжить</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-region" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-[80] w-[calc(100%-32px)] max-w-[420px] pointer-events-none"></div>
+
     <!-- Подключаем логику из app.js -->
-    <script src="app.js"></script>
+    <script src="app.js?v=18"></script>
 </body>
 </html>

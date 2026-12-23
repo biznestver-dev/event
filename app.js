@@ -95,6 +95,61 @@ document.addEventListener('DOMContentLoaded', () => {
     let isEditMode = false;
     let selectedMonthKey = '';
     let currentDashFilter = 'Все проекты';
+    let quickFilter = 'all';
+    let projectSearch = '';
+    const PROJECT_DRAFT_KEY = 'amProdProjectDraft';
+
+    function showToast(message, actionLabel = '', action = null, duration = 5000) {
+        const region = document.getElementById('toast-region');
+        if (!region) return;
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+        if (actionLabel && action) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = actionLabel;
+            button.addEventListener('click', () => {
+                action();
+                toast.remove();
+            });
+            toast.appendChild(button);
+        }
+        region.appendChild(toast);
+        window.setTimeout(() => toast.remove(), duration);
+    }
+
+    function askConfirm({ title = 'Подтверждение', message = '', actionLabel = 'Продолжить', danger = false, onConfirm = () => {} }) {
+        const modalConfirm = document.getElementById('confirm-modal');
+        const titleEl = document.getElementById('confirm-title');
+        const messageEl = document.getElementById('confirm-message');
+        const actionBtn = document.getElementById('confirm-action');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        if (!modalConfirm || !titleEl || !messageEl || !actionBtn || !cancelBtn) {
+            if (window.confirm(message)) onConfirm();
+            return;
+        }
+        titleEl.textContent = title;
+        messageEl.textContent = message;
+        actionBtn.textContent = actionLabel;
+        actionBtn.className = danger
+            ? 'py-3 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white text-xs font-bold'
+            : 'py-3 rounded-2xl bg-gradient-to-r from-sky-600 to-purple-600 text-white text-xs font-bold glow-purple';
+        modalConfirm.classList.remove('hidden');
+        modalConfirm.classList.add('flex');
+        const close = () => {
+            modalConfirm.classList.remove('flex');
+            modalConfirm.classList.add('hidden');
+        };
+        const confirmHandler = () => {
+            close();
+            actionBtn.removeEventListener('click', confirmHandler);
+            cancelBtn.removeEventListener('click', close);
+            onConfirm();
+        };
+        actionBtn.addEventListener('click', confirmHandler);
+        cancelBtn.addEventListener('click', close, { once: true });
+    }
 
     const updateAppBtn = document.getElementById('update-app-btn');
     if (updateAppBtn) {
@@ -134,6 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const metroInput = document.getElementById('new-project-metro');
     const costInput = document.getElementById('new-project-cost');
     const methodInput = document.getElementById('new-project-method');
+    const statusInput = document.getElementById('new-project-status');
     const modalTitle = document.getElementById('modal-title');
 
     const dashTotal = document.getElementById('dash-total');
@@ -163,6 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     renderDashboardFilters();
     renderTimeline();
+    renderUpcomingProjects();
     if (selectedProjectId) updateContentArea();
     updateDashboard();
     scheduleProjectReminders();
@@ -226,11 +283,24 @@ document.addEventListener('DOMContentLoaded', () => {
         importInput.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
+            const originalFile = file;
             const reader = new FileReader();
             reader.onload = async (event) => {
+                let importedProjects;
                 try {
-                    const importedProjects = JSON.parse(event.target.result);
-                    if (Array.isArray(importedProjects)) {
+                    importedProjects = JSON.parse(event.target.result);
+                    if (!Array.isArray(importedProjects)) throw new Error('invalid');
+                } catch (err) {
+                    showToast('Ошибка: файл резервной копии повреждён');
+                    e.target.value = '';
+                    return;
+                }
+                askConfirm({
+                    title: 'Загрузить резервную копию?',
+                    message: `Файл «${originalFile.name}» заменит текущую базу. Рекомендуется сначала скачать резервную копию.`,
+                    actionLabel: 'Загрузить',
+                    danger: true,
+                    onConfirm: async () => {
                         activeProjects = importedProjects.filter((p) => p && typeof p === 'object');
                         activeProjects.sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b));
                         selectedProjectId = activeProjects.length > 0 ? activeProjects[0].id : null;
@@ -238,24 +308,19 @@ document.addEventListener('DOMContentLoaded', () => {
                         localStorage.setItem('amProdData', JSON.stringify(activeProjects));
                         if (_supabase) {
                             for (const proj of activeProjects) {
-                                if (proj.id) {
-                                    await _supabase.from('am_projects').upsert({ id: proj.id, project_data: proj });
-                                }
+                                if (proj.id) await _supabase.from('am_projects').upsert({ id: proj.id, project_data: proj });
                             }
                         }
-
                         renderDashboardFilters();
                         renderTimeline();
+                        renderUpcomingProjects();
                         if (selectedProjectId) updateContentArea();
                         updateDashboard();
                         scheduleProjectReminders();
-                        alert(`Успешно загружено проектов: ${activeProjects.length}`);
-                    } else {
-                        alert('Ошибка: неверный формат файла бэкапа.');
+                        showToast(`Загружено проектов: ${activeProjects.length}`);
+                        e.target.value = '';
                     }
-                } catch (err) {
-                    alert('Ошибка при чтении файла бэкапа.');
-                }
+                });
             };
             reader.readAsText(file);
             e.target.value = '';
@@ -371,11 +436,28 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    let cloudFetchInProgress = false;
+    let cloudPollingInterval = null;
+
+    function enableCloudPolling() {
+        if (cloudPollingInterval !== null) return;
+        console.warn('Supabase Realtime unavailable; switching to periodic cloud sync.');
+        cloudPollingInterval = window.setInterval(() => {
+            if (document.visibilityState === 'visible' && navigator.onLine) fetchFromCloud();
+        }, 30000);
+        window.addEventListener('online', fetchFromCloud);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && navigator.onLine) fetchFromCloud();
+        });
+    }
+
     async function fetchFromCloud() {
-        if (!_supabase) return;
+        if (!_supabase || !navigator.onLine || cloudFetchInProgress) return;
+        cloudFetchInProgress = true;
         try {
             const { data, error } = await _supabase.from('am_projects').select('*');
-            if (data && !error && data.length > 0) {
+            if (error) throw error;
+            if (data && data.length > 0) {
                 activeProjects = data
                     .map((d) => d.project_data)
                     .filter((p) => p && typeof p === 'object');
@@ -392,34 +474,59 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (e) {
             console.error('Cloud fetch error', e);
+        } finally {
+            cloudFetchInProgress = false;
         }
     }
     setTimeout(fetchFromCloud, 1000);
 
     if (_supabase) {
+        let realtimeChannel = null;
         try {
-            _supabase
+            realtimeChannel = _supabase
                 .channel('public:am_projects')
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'am_projects' }, () => {
                     fetchFromCloud();
                 })
-                .subscribe();
+                .subscribe((status, error) => {
+                    if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+                        realtimeChannel.unsubscribe();
+                        enableCloudPolling();
+                        if (error) console.warn('Supabase Realtime connection failed; polling will keep cloud data updated.', error);
+                    }
+                });
         } catch (e) {
             console.error('Realtime subscribe error', e);
+            enableCloudPolling();
         }
     }
 
     async function syncData(projectToUpsert = null, idToDelete = null) {
         localStorage.setItem('amProdData', JSON.stringify(activeProjects));
+        const syncStatus = document.getElementById('sync-status');
+        const syncStatusText = document.getElementById('sync-status-text');
+        const syncStatusTime = document.getElementById('sync-status-time');
+        if (syncStatus) syncStatus.classList.remove('hidden');
+        if (syncStatus) syncStatus.classList.add('flex');
+        if (syncStatusText) syncStatusText.textContent = _supabase ? 'Сохранение в облако...' : 'Данные сохранены локально';
+        if (syncStatusTime) syncStatusTime.textContent = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date());
         renderDashboardFilters();
         updateDashboard();
         scheduleProjectReminders();
         if (!_supabase) return;
         try {
-            if (idToDelete) await _supabase.from('am_projects').delete().eq('id', idToDelete);
-            if (projectToUpsert) await _supabase.from('am_projects').upsert({ id: projectToUpsert.id, project_data: projectToUpsert });
+            if (idToDelete) {
+                const { error } = await _supabase.from('am_projects').delete().eq('id', idToDelete);
+                if (error) throw error;
+            }
+            if (projectToUpsert) {
+                const { error } = await _supabase.from('am_projects').upsert({ id: projectToUpsert.id, project_data: projectToUpsert });
+                if (error) throw error;
+            }
+            if (syncStatusText) syncStatusText.textContent = 'Синхронизация завершена';
         } catch (e) {
             console.error('Sync error', e);
+            if (syncStatusText) syncStatusText.textContent = 'Локально сохранено • нет связи';
         }
     }
 
@@ -501,12 +608,147 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dashPending) dashPending.textContent = `${pending.toLocaleString('ru-RU')} ₽`;
     }
 
+    function getProjectStatus(project) {
+        return project?.status || 'preparation';
+    }
+
+    function getStatusLabel(status) {
+        return {
+            preparation: 'Подготовка',
+            in_progress: 'В работе',
+            completed: 'Завершён',
+            cancelled: 'Отменён'
+        }[status] || 'Подготовка';
+    }
+
+    function projectMatchesSearch(project) {
+        if (!projectSearch) return true;
+        const teamNames = Array.isArray(project.team) ? project.team.map((member) => member.name).join(' ') : '';
+        const haystack = `${project.title || ''} ${project.contractor || ''} ${project.address || ''} ${project.metro || ''} ${teamNames}`.toLowerCase();
+        return haystack.includes(projectSearch);
+    }
+
+    function getProjectEndTimestamp(project) {
+        if (!Array.isArray(project.dates) || project.dates.length === 0) return Number.MAX_SAFE_INTEGER;
+        const lastDate = project.dates[project.dates.length - 1]?.date;
+        const ts = new Date(lastDate).getTime();
+        return Number.isNaN(ts) ? Number.MAX_SAFE_INTEGER : ts;
+    }
+
+    function projectMatchesQuickFilter(project) {
+        if (quickFilter === 'paid') return Boolean(project.isPaid);
+        if (quickFilter === 'unpaid') return !project.isPaid;
+        if (quickFilter === 'today' || quickFilter === 'week') {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            const dates = Array.isArray(project.dates) ? project.dates : [];
+            return dates.some((item) => {
+                const date = new Date(item.date);
+                if (Number.isNaN(date.getTime())) return false;
+                date.setHours(0, 0, 0, 0);
+                if (quickFilter === 'today') return date.getTime() === now.getTime();
+                const diff = date.getTime() - now.getTime();
+                return diff >= 0 && diff <= 7 * 24 * 60 * 60 * 1000;
+            });
+        }
+        return true;
+    }
+
+    function renderUpcomingProjects() {
+        const container = document.getElementById('upcoming-projects');
+        if (!container) return;
+        const now = new Date();
+        now.setHours(0, 0, 0, 0);
+        const upcoming = activeProjects
+            .filter((project) => projectMatchesSearch(project) && projectMatchesQuickFilter(project) && getStatusLabel(getProjectStatus(project)) !== 'Отменён')
+            .filter((project) => getProjectEndTimestamp(project) >= now.getTime())
+            .sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b))
+            .slice(0, 8);
+        container.innerHTML = '';
+        if (upcoming.length === 0) {
+            container.innerHTML = '<div class="text-xs text-gray-500 py-3">Нет ближайших проектов</div>';
+            return;
+        }
+        upcoming.forEach((project) => {
+            const date = new Date(project.dates?.[0]?.date);
+            const dateLabel = Number.isNaN(date.getTime())
+                ? 'Дата не указана'
+                : new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(date);
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = `upcoming-card status-${getProjectStatus(project)}`;
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[10px] text-sky-400 font-black">${escapeHtml(dateLabel)}</span>
+                    <span class="text-[9px] ${project.isPaid ? 'text-green-400' : 'text-yellow-400'} font-bold">${project.isPaid ? 'Оплачено' : 'Остаток'}</span>
+                </div>
+                <div class="text-xs text-white font-bold truncate">${escapeHtml(project.title || 'Без названия')}</div>
+                <div class="text-[9px] text-gray-500 mt-1 truncate">${escapeHtml(getStatusLabel(getProjectStatus(project)))}</div>`;
+            card.addEventListener('click', () => {
+                selectedProjectId = project.id;
+                selectedMonthKey = getProjectMonthKey(project);
+                renderTimeline();
+                renderUpcomingProjects();
+                updateContentArea();
+            });
+            container.appendChild(card);
+        });
+    }
+
+    const projectSearchInput = document.getElementById('project-search');
+    const clearProjectSearchBtn = document.getElementById('clear-project-search');
+    if (projectSearchInput) {
+        projectSearchInput.addEventListener('input', () => {
+            projectSearch = projectSearchInput.value.trim().toLowerCase();
+            if (clearProjectSearchBtn) clearProjectSearchBtn.classList.toggle('hidden', !projectSearch);
+            renderTimeline();
+            renderUpcomingProjects();
+        });
+    }
+    if (clearProjectSearchBtn) {
+        clearProjectSearchBtn.addEventListener('click', () => {
+            if (projectSearchInput) projectSearchInput.value = '';
+            projectSearch = '';
+            clearProjectSearchBtn.classList.add('hidden');
+            renderTimeline();
+            renderUpcomingProjects();
+        });
+    }
+    document.querySelectorAll('.quick-filter').forEach((button) => {
+        button.addEventListener('click', () => {
+            quickFilter = button.dataset.filter || 'all';
+            document.querySelectorAll('.quick-filter').forEach((item) => item.classList.toggle('active', item === button));
+            renderTimeline();
+            renderUpcomingProjects();
+        });
+    });
+
     const openModal = (editMode = false) => {
         isEditMode = editMode;
         if (modalTitle) modalTitle.textContent = editMode ? 'Изменить проект' : 'Новый проект';
         if (modal) {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+        }
+        if (!editMode) {
+            const saveDraft = () => {
+                const draft = {
+                    title: titleInput?.value || '',
+                    contractor: contractorInput?.value || '',
+                    address: addressInput?.value || '',
+                    metro: metroInput?.value || '',
+                    cost: costInput?.value || '',
+                    method: methodInput?.value || '',
+                    status: statusInput?.value || 'preparation'
+                };
+                localStorage.setItem(PROJECT_DRAFT_KEY, JSON.stringify(draft));
+            };
+            [titleInput, contractorInput, addressInput, metroInput, costInput, methodInput, statusInput].forEach((input) => {
+                if (input) input.removeAttribute('data-draft-listener');
+            });
+            [titleInput, contractorInput, addressInput, metroInput, costInput, methodInput, statusInput].forEach((input) => {
+                if (input) input.addEventListener('input', saveDraft);
+            });
         }
     };
 
@@ -518,6 +760,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const addDateBtn = document.getElementById('add-date-btn');
+    const floatingAddBtn = document.getElementById('floating-add-btn');
+    if (floatingAddBtn) {
+        floatingAddBtn.addEventListener('click', () => addDateBtn?.click());
+    }
     if (addDateBtn) {
         addDateBtn.addEventListener('click', () => {
             titleInput.value = '';
@@ -526,9 +772,23 @@ document.addEventListener('DOMContentLoaded', () => {
             metroInput.value = '';
             costInput.value = '15000';
             methodInput.value = 'Наличные';
+            if (statusInput) statusInput.value = 'preparation';
             dynamicDatesList.innerHTML = '';
             addDateRow('', '09:00', '23:00');
             renderTeamSelection([]);
+            try {
+                const draft = JSON.parse(localStorage.getItem(PROJECT_DRAFT_KEY) || 'null');
+                if (draft) {
+                    titleInput.value = draft.title || '';
+                    contractorInput.value = draft.contractor || '';
+                    addressInput.value = draft.address || '';
+                    metroInput.value = draft.metro || '';
+                    costInput.value = draft.cost || '15000';
+                    methodInput.value = draft.method || 'Наличные';
+                    if (statusInput) statusInput.value = draft.status || 'preparation';
+                    showToast('Черновик проекта восстановлен');
+                }
+            } catch (e) {}
             openModal(false);
         });
     }
@@ -764,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 team: extractedTeam,
                 cost: costInput.value ? Number(costInput.value) || 0 : 15000,
                 method: methodInput.value || 'Наличные',
+                status: statusInput?.value || 'preparation',
                 isPaid: isEditMode && existingProj ? Boolean(existingProj.isPaid) : false,
                 checkinList: isEditMode && existingProj && Array.isArray(existingProj.checkinList) ? existingProj.checkinList : [],
                 transportList:
@@ -782,7 +1043,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             syncData(projectData, null);
             renderTimeline();
+            renderUpcomingProjects();
             updateContentArea();
+            localStorage.removeItem(PROJECT_DRAFT_KEY);
             closeModal();
         });
     }
@@ -816,6 +1079,18 @@ document.addEventListener('DOMContentLoaded', () => {
             renderTimeline();
         });
     }
+    const clearDateFilterBtn = document.querySelector('#clear-date-filter');
+    if (clearDateFilterBtn) {
+        clearDateFilterBtn.addEventListener('click', () => {
+            if (activeProjects.length > 0) {
+                selectedMonthKey = getProjectMonthKey(activeProjects[0]);
+            } else {
+                const now = new Date();
+                selectedMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            }
+            renderTimeline();
+        });
+    }
 
     function renderTimeline() {
         if (!timeline) return;
@@ -837,8 +1112,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const [year, month] = selectedMonthKey.split('-').map(Number);
             monthCurrentBtn.textContent = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
         }
+        const clearDateFilterBtn = document.querySelector('#clear-date-filter');
+        if (clearDateFilterBtn) clearDateFilterBtn.classList.toggle('hidden', activeProjects.length === 0);
 
-        const monthProjects = activeProjects.filter((project) => getProjectMonthKey(project) === selectedMonthKey);
+        const monthProjects = activeProjects.filter((project) =>
+            getProjectMonthKey(project) === selectedMonthKey &&
+            projectMatchesSearch(project) &&
+            projectMatchesQuickFilter(project)
+        );
 
         if (monthProjects.length > 0) {
             if (!monthProjects.some((project) => project.id === selectedProjectId)) {
@@ -896,6 +1177,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const titleLabel = document.getElementById('project-title-label');
         if (titleLabel) titleLabel.textContent = project.title || 'Без названия';
+
+        const existingStatus = document.getElementById('project-status-label');
+        if (existingStatus) existingStatus.remove();
+        if (titleLabel) {
+            const statusLabel = document.createElement('span');
+            statusLabel.id = 'project-status-label';
+            statusLabel.className = 'ml-2 inline-flex align-middle text-[9px] px-2 py-1 rounded-full border border-sky-500/30 bg-sky-950/50 text-sky-300';
+            statusLabel.textContent = getStatusLabel(getProjectStatus(project));
+            titleLabel.appendChild(statusLabel);
+        }
 
         const contrLabel = document.getElementById('project-contractor-label');
         if (contrLabel) {
@@ -983,23 +1274,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     let weatherType = 'clear';
                     let isNight = false;
+                    let noForecastMessage = 'Нет прогноза';
 
                     try {
                         if (!d.date || Number.isNaN(dateObj.getTime())) {
                             throw new Error('Некорректная дата');
                         }
+                        const today = new Date();
+                        today.setHours(0, 0, 0, 0);
+                        const eventDay = new Date(dateObj);
+                        eventDay.setHours(0, 0, 0, 0);
+                        const dayOffset = Math.round((eventDay.getTime() - today.getTime()) / 86400000);
+                        if (dayOffset > 14) {
+                            noForecastMessage = 'Прогноз появится ближе к дате';
+                            throw new Error('Дата выходит за горизонт прогноза');
+                        }
+                        const weatherEndpoint = dayOffset < -7
+                            ? 'https://archive-api.open-meteo.com/v1/archive'
+                            : 'https://api.open-meteo.com/v1/forecast';
                         const weatherController = new AbortController();
                         const weatherTimeout = window.setTimeout(() => weatherController.abort(), 8000);
-                        const res = await fetch(
-                            `https://api.open-meteo.com/v1/forecast?latitude=55.7522&longitude=37.6156&daily=weathercode,temperature_2m_max,sunrise,sunset&timezone=Europe%2FMoscow&start_date=${encodeURIComponent(d.date)}&end_date=${encodeURIComponent(d.date)}`,
-                            { signal: weatherController.signal }
-                        );
-                        window.clearTimeout(weatherTimeout);
+                        let res;
+                        try {
+                            res = await fetch(
+                                `${weatherEndpoint}?latitude=55.7522&longitude=37.6156&daily=weather_code,temperature_2m_max,sunrise,sunset&timezone=Europe%2FMoscow&start_date=${encodeURIComponent(d.date)}&end_date=${encodeURIComponent(d.date)}`,
+                                { signal: weatherController.signal }
+                            );
+                        } finally {
+                            window.clearTimeout(weatherTimeout);
+                        }
                         if (!res.ok) throw new Error(`Ошибка прогноза: ${res.status}`);
                         const data = await res.json();
 
-                        if (data.daily && data.daily.weathercode && data.daily.weathercode.length > 0) {
-                            const code = data.daily.weathercode[0];
+                        if (data.daily && data.daily.weather_code && data.daily.weather_code.length > 0) {
+                            const code = data.daily.weather_code[0];
                             const temp = Math.round(data.daily.temperature_2m_max[0]);
                             const sunrise = data.daily.sunrise[0].split('T')[1].substring(0, 5);
                             const sunset = data.daily.sunset[0].split('T')[1].substring(0, 5);
@@ -1038,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (detBox) {
                             detBox.innerHTML = `
                                 <div class="text-right text-[10px] text-gray-400 font-medium drop-shadow">
-                                    <div>Нет прогноза</div>
+                                    <div>${escapeHtml(noForecastMessage)}</div>
                                 </div>`;
                         }
                     }
@@ -1421,10 +1729,19 @@ document.addEventListener('DOMContentLoaded', () => {
         markPaidBtn.addEventListener('click', () => {
             const project = activeProjects.find((p) => p.id === selectedProjectId);
             if (project) {
-                project.isPaid = true;
-                syncData(project, null);
-                updateContentArea();
-                renderTimeline();
+                askConfirm({
+                    title: 'Отметить проект оплаченным?',
+                    message: `Сумма ${Number(project.cost || 0).toLocaleString('ru-RU')} ₽ будет включена в оплаченные.`,
+                    actionLabel: 'Оплатить',
+                    onConfirm: () => {
+                        project.isPaid = true;
+                        syncData(project, null);
+                        updateContentArea();
+                        renderTimeline();
+                        renderUpcomingProjects();
+                        showToast('Проект отмечен как оплаченный');
+                    }
+                });
             }
         });
     }
@@ -1434,10 +1751,20 @@ document.addEventListener('DOMContentLoaded', () => {
         paidStatusBtn.addEventListener('click', () => {
             const project = activeProjects.find((p) => p.id === selectedProjectId);
             if (project) {
-                project.isPaid = false;
-                syncData(project, null);
-                updateContentArea();
-                renderTimeline();
+                askConfirm({
+                    title: 'Снять статус оплаты?',
+                    message: 'Проект снова будет показан как не оплаченный.',
+                    actionLabel: 'Снять',
+                    danger: true,
+                    onConfirm: () => {
+                        project.isPaid = false;
+                        syncData(project, null);
+                        updateContentArea();
+                        renderTimeline();
+                        renderUpcomingProjects();
+                        showToast('Статус оплаты снят');
+                    }
+                });
             }
         });
     }
@@ -1459,14 +1786,34 @@ document.addEventListener('DOMContentLoaded', () => {
     if (deleteProjectBtn) {
         deleteProjectBtn.addEventListener('click', () => {
             if (!selectedProjectId) return;
-            if (confirm('Точно удалить этот проект?')) {
-                const idToDelete = selectedProjectId;
-                activeProjects = activeProjects.filter((p) => p.id !== idToDelete);
-                selectedProjectId = activeProjects.length > 0 ? activeProjects[0].id : null;
-                syncData(null, idToDelete);
-                renderTimeline();
-                if (selectedProjectId) updateContentArea();
-            }
+            const projectToDelete = activeProjects.find((p) => p.id === selectedProjectId);
+            if (!projectToDelete) return;
+            askConfirm({
+                title: 'Удалить проект?',
+                message: `Проект «${projectToDelete.title || 'Без названия'}» будет удалён с устройства и из облака.`,
+                actionLabel: 'Удалить',
+                danger: true,
+                onConfirm: () => {
+                    const deletedProject = JSON.parse(JSON.stringify(projectToDelete));
+                    const deletedIndex = activeProjects.findIndex((p) => p.id === deletedProject.id);
+                    activeProjects = activeProjects.filter((p) => p.id !== deletedProject.id);
+                    selectedProjectId = activeProjects.length > 0 ? activeProjects[Math.min(deletedIndex, activeProjects.length - 1)].id : null;
+                    syncData(null, deletedProject.id);
+                    renderTimeline();
+                    renderUpcomingProjects();
+                    if (selectedProjectId) updateContentArea();
+                    showToast('Проект удалён', 'Отменить', () => {
+                        activeProjects.splice(Math.max(0, deletedIndex), 0, deletedProject);
+                        activeProjects.sort((a, b) => getFirstProjectDateTimestamp(a) - getFirstProjectDateTimestamp(b));
+                        selectedProjectId = deletedProject.id;
+                        syncData(deletedProject, null);
+                        renderTimeline();
+                        renderUpcomingProjects();
+                        updateContentArea();
+                        showToast('Удаление отменено');
+                    }, 7000);
+                }
+            });
         });
     }
 
@@ -1481,6 +1828,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 metroInput.value = project.metro || '';
                 costInput.value = project.cost || 0;
                 methodInput.value = project.method || 'Наличные';
+                if (statusInput) statusInput.value = project.status || 'preparation';
                 dynamicDatesList.innerHTML = '';
                 const dates = Array.isArray(project.dates) && project.dates.length > 0 ? project.dates : [{ date: '', start: '09:00', end: '23:00' }];
                 dates.forEach((d) => addDateRow(d.date, d.start || '09:00', d.end || '23:00'));

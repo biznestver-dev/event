@@ -79,6 +79,69 @@
     background: rgba(56, 189, 248, 0.1);
 }
 
+.quick-filter {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 999px;
+    background: rgba(17, 24, 39, 0.72);
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 800;
+    transition: 160ms ease;
+}
+
+.quick-filter.active {
+    border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(14, 116, 144, 0.24);
+    color: #7dd3fc;
+}
+
+.upcoming-card {
+    flex: 0 0 168px;
+    min-height: 62px;
+    border: 1px solid rgba(56, 189, 248, 0.18);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.75));
+    padding: 10px;
+    text-align: left;
+}
+
+.upcoming-card.status-completed {
+    border-color: rgba(34, 197, 94, 0.28);
+}
+
+.upcoming-card.status-cancelled {
+    border-color: rgba(244, 63, 94, 0.28);
+    opacity: 0.72;
+}
+
+.toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    padding: 12px 14px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.42);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 700;
+    animation: ekModalIn 220ms ease;
+}
+
+.toast button {
+    margin-left: auto;
+    color: #7dd3fc;
+    font-size: 11px;
+    font-weight: 900;
+    text-transform: uppercase;
+}
+
 /* App tab shell */
 body.app-tab-view {
     height: 100dvh;
@@ -87,6 +150,12 @@ body.app-tab-view {
 
 body.app-tab-view #bottom-navigation {
     display: block;
+}
+
+body.app-tab-finance #floating-add-btn,
+body.app-tab-team #floating-add-btn,
+body.app-tab-more #floating-add-btn {
+    display: none !important;
 }
 
 body.app-tab-projects #share-all-view,
@@ -98,6 +167,12 @@ body.app-tab-team #dashboard-view,
 body.app-tab-more #app-header,
 body.app-tab-more #dashboard-view,
 body.app-tab-more #filter-view,
+body.app-tab-finance #quick-access-view,
+body.app-tab-finance #upcoming-view,
+body.app-tab-team #quick-access-view,
+body.app-tab-team #upcoming-view,
+body.app-tab-more #quick-access-view,
+body.app-tab-more #upcoming-view,
 body.app-tab-more #timeline-view,
 body.app-tab-more #project-content {
     display: none !important;
