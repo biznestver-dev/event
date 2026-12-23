@@ -1299,30 +1299,42 @@ document.addEventListener('DOMContentLoaded', () => {
                         : '';
 
                 const row = document.createElement('div');
-                row.className = 'animated-info-card glow-sky-warm p-4 rounded-3xl shadow-2xl flex flex-col gap-3 backdrop-blur-md relative';
+                row.className = 'animated-info-card weather-card-frame p-4 rounded-3xl shadow-2xl flex flex-col gap-3 backdrop-blur-md relative';
                 row.innerHTML = `
                     <canvas id="sky-canvas-${escapeHtml(project.id)}-${index}" class="sky-canvas"></canvas>
-                    <div class="card-content flex justify-between items-start z-10">
-                        <div class="flex flex-col gap-1">
+                    <div class="card-content weather-card-header">
+                        <div class="weather-card-date">
                             <div class="flex items-center gap-2 text-sky-300 text-xs font-extrabold uppercase tracking-wide drop-shadow">
                                 <i data-lucide="calendar" class="w-4 h-4 text-sky-400"></i> ${escapeHtml(formattedDate)}
                             </div>
                             ${timeHtml}
                         </div>
-                        <div id="weather-det-${escapeHtml(project.id)}-${index}" class="card-content flex items-center gap-3 z-10">
-                            <div class="text-right text-[10px] text-gray-200 font-medium drop-shadow"><div class="opacity-80">Загрузка...</div></div>
+                        <div id="weather-det-${escapeHtml(project.id)}-${index}" class="card-content weather-readout">
+                            <div class="weather-chip weather-chip-loading">
+                                <span class="weather-symbol weather-float" aria-hidden="true">◌</span>
+                                <span class="weather-copy"><span class="weather-condition">Прогноз</span><span class="weather-temperature">…</span></span>
+                            </div>
                         </div>
                     </div>
-                    <div class="card-content flex flex-col items-center justify-center pt-2 border-t border-white/10 z-10">
-                        <div class="flex items-center justify-between w-full max-w-xs">
-                            <div class="flex items-center gap-1.5 text-amber-300 text-[11px] font-bold drop-shadow">
-                                <i data-lucide="sunrise" class="w-4 h-4 text-amber-400"></i> <span id="sunrise-${escapeHtml(project.id)}-${index}">06:25</span>
+                    <div class="card-content solar-widget">
+                        <div class="solar-heading">
+                            <span class="solar-title"><i data-lucide="sun" class="w-3.5 h-3.5"></i> Световой день</span>
+                            <span class="solar-caption">ВОСХОД <span aria-hidden="true">·</span> ЗАКАТ</span>
+                        </div>
+                        <div class="solar-visual" aria-hidden="true">
+                            <svg class="solar-arc" viewBox="0 0 300 32" preserveAspectRatio="none">
+                                <path d="M 2 30 Q 150 -10 298 30"></path>
+                            </svg>
+                            <span class="solar-marker"></span>
+                        </div>
+                        <div class="solar-timepoints">
+                            <div class="solar-timepoint solar-timepoint-dawn">
+                                <span class="solar-time-icon"><i data-lucide="sunrise" class="w-4 h-4"></i></span>
+                                <span class="solar-time-copy"><span class="solar-time-label">Восход</span><strong id="sunrise-${escapeHtml(project.id)}-${index}">--:--</strong></span>
                             </div>
-                            <div class="w-28 md:w-36 h-2.5 metallic-arc relative overflow-hidden flex items-center justify-between px-1 mx-2">
-                                <div class="absolute w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 via-orange-400 to-yellow-300 border border-white flex items-center justify-center pulsing-sun" style="left: 65%; top: -3px; transform: translateX(-50%);"></div>
-                            </div>
-                            <div class="flex items-center gap-1.5 text-orange-300 text-[11px] font-bold drop-shadow">
-                                <i data-lucide="sunset" class="w-4 h-4 text-orange-400"></i> <span id="sunset-${escapeHtml(project.id)}-${index}">18:27</span>
+                            <div class="solar-timepoint solar-timepoint-dusk">
+                                <span class="solar-time-icon"><i data-lucide="sunset" class="w-4 h-4"></i></span>
+                                <span class="solar-time-copy"><span class="solar-time-label">Закат</span><strong id="sunset-${escapeHtml(project.id)}-${index}">--:--</strong></span>
                             </div>
                         </div>
                     </div>`;
@@ -1335,8 +1347,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     canvas.width = row.offsetWidth || 350;
                     canvas.height = row.offsetHeight || 140;
 
-                    let weatherType = 'clear';
-                    let isNight = false;
+                    let weatherType = 'unknown';
+                    let weatherLabel = 'Ясно';
+                    const parseClockMinutes = (value) => {
+                        const [hours, minutes] = String(value || '').split(':').map(Number);
+                        return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null;
+                    };
+                    const currentTime = new Date();
+                    const scheduledMinutes = parseClockMinutes(d.start) ?? currentTime.getHours() * 60 + currentTime.getMinutes();
+                    let timeOfDay = scheduledMinutes < 6 * 60 || scheduledMinutes >= 21 * 60 ? 'night' : 'day';
+                    let isNight = timeOfDay === 'night';
                     let noForecastMessage = 'Нет прогноза';
 
                     try {
@@ -1374,31 +1394,64 @@ document.addEventListener('DOMContentLoaded', () => {
                             const temp = Math.round(data.daily.temperature_2m_max[0]);
                             const sunrise = data.daily.sunrise[0].split('T')[1].substring(0, 5);
                             const sunset = data.daily.sunset[0].split('T')[1].substring(0, 5);
+                            const sunriseMinutes = parseClockMinutes(sunrise);
+                            const sunsetMinutes = parseClockMinutes(sunset);
+                            weatherType = 'clear';
 
                             const sunriseEl = document.getElementById(`sunrise-${project.id}-${index}`);
                             const sunsetEl = document.getElementById(`sunset-${project.id}-${index}`);
                             if (sunriseEl) sunriseEl.textContent = sunrise;
                             if (sunsetEl) sunsetEl.textContent = sunset;
 
-                            if ((code >= 51 && code <= 67) || code >= 80) weatherType = 'rain';
-                            else if (code >= 71 && code <= 77) weatherType = 'snow';
-                            else if (code >= 1 && code <= 3) weatherType = 'clouds';
+                            if (code === 45 || code === 48) {
+                                weatherType = 'fog';
+                                weatherLabel = 'Туман';
+                            } else if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+                                weatherType = 'snow';
+                                weatherLabel = 'Снег';
+                            } else if (code >= 95) {
+                                weatherType = 'storm';
+                                weatherLabel = 'Гроза';
+                            } else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+                                weatherType = 'rain';
+                                weatherLabel = 'Дождь';
+                            } else if (code >= 1 && code <= 3) {
+                                weatherType = 'clouds';
+                                weatherLabel = 'Облачно';
+                            }
 
-                            const checkHour = d.start ? parseInt(d.start.split(':')[0], 10) : new Date().getHours();
-                            if (checkHour < 6 || checkHour >= 21) isNight = true;
+                            if (sunriseMinutes !== null && sunsetMinutes !== null) {
+                                if (scheduledMinutes < sunriseMinutes - 30 || scheduledMinutes >= sunsetMinutes + 30) {
+                                    timeOfDay = 'night';
+                                } else if (scheduledMinutes < sunriseMinutes + 60) {
+                                    timeOfDay = 'dawn';
+                                } else if (scheduledMinutes >= sunsetMinutes - 60) {
+                                    timeOfDay = 'dusk';
+                                } else {
+                                    timeOfDay = 'day';
+                                }
+                            }
+                            isNight = timeOfDay === 'night';
 
                             let icon = '☀️';
-                            if (isNight) icon = '🌙';
-                            else if (weatherType === 'clouds') icon = '⛅';
+                            if (weatherType === 'clouds') icon = isNight ? '☁️' : '⛅';
+                            else if (weatherType === 'fog') icon = '🌫️';
                             else if (weatherType === 'rain') icon = '🌧️';
                             else if (weatherType === 'snow') icon = '❄️';
+                            else if (weatherType === 'storm') icon = '⛈️';
+                            else if (timeOfDay === 'dawn') icon = '🌄';
+                            else if (timeOfDay === 'dusk') icon = '🌇';
+                            else if (isNight) icon = '🌙';
 
                             const detBox = document.getElementById(`weather-det-${project.id}-${index}`);
                             if (detBox) {
                                 detBox.innerHTML = `
-                                    <div class="text-xl bg-black/50 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-sky-500/30 text-center shadow-inner flex items-center gap-2">
-                                        <span class="weather-float">${icon}</span>
-                                        <span class="text-xs font-black text-white">${temp > 0 ? '+' : ''}${temp}°</span>
+                                    <div class="weather-chip">
+                                        <span class="weather-symbol weather-float" aria-hidden="true">${icon}</span>
+                                        <span class="weather-copy">
+                                            <span class="weather-condition">${weatherLabel}</span>
+                                            <span class="weather-temperature">${temp > 0 ? '+' : ''}${temp}°</span>
+                                        </span>
                                     </div>`;
                             }
                         } else {
@@ -1408,14 +1461,21 @@ document.addEventListener('DOMContentLoaded', () => {
                         const detBox = document.getElementById(`weather-det-${project.id}-${index}`);
                         if (detBox) {
                             detBox.innerHTML = `
-                                <div class="text-right text-[10px] text-gray-400 font-medium drop-shadow">
-                                    <div>${escapeHtml(noForecastMessage)}</div>
+                                <div class="weather-chip weather-chip-unavailable">
+                                    <span class="weather-symbol" aria-hidden="true">☁</span>
+                                    <span class="weather-copy">
+                                        <span class="weather-condition">Погода</span>
+                                        <span class="weather-unavailable-message">${escapeHtml(noForecastMessage)}</span>
+                                    </span>
                                 </div>`;
                         }
                     }
 
+                    row.dataset.weather = weatherType;
+                    row.dataset.timeOfDay = timeOfDay;
+
                     const stars = [];
-                    if (isNight) {
+                    if (isNight && (weatherType === 'clear' || weatherType === 'clouds' || weatherType === 'snow')) {
                         for (let s = 0; s < 35; s++) {
                             stars.push({
                                 x: Math.random() * canvas.width,
@@ -1431,16 +1491,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             this.reset(true);
                         }
                         reset(init = false) {
-                            this.x = init ? Math.random() * canvas.width : -150;
-                            this.y = Math.random() * (canvas.height * 0.5);
+                            this.x = init ? Math.random() * canvas.width : -190;
+                            this.y = canvas.height * (Math.random() * 0.32 + 0.12);
                             this.speed = Math.random() * 0.08 + 0.03;
-                            this.scale = Math.random() * 0.5 + 0.4;
-                            this.opacity = isNight ? 0.15 : 0.35;
-                            this.puffs = [
-                                { dx: 0, dy: 0, r: 35 * this.scale },
-                                { dx: 25, dy: -8, r: 40 * this.scale },
-                                { dx: 55, dy: 4, r: 35 * this.scale }
-                            ];
+                            this.scale = Math.random() * 0.35 + 0.62;
+                            this.widthScale = Math.random() * 0.35 + 0.9;
+                            this.opacity = weatherType === 'fog' ? 0.3 : isNight ? 0.26 : 0.42;
                         }
                         update() {
                             this.x += this.speed;
@@ -1448,45 +1504,127 @@ document.addEventListener('DOMContentLoaded', () => {
                         }
                         draw() {
                             ctx.save();
-                            ctx.fillStyle = isNight ? `rgba(200,220,255,${this.opacity})` : `rgba(255,255,255,${this.opacity})`;
-                            ctx.shadowBlur = 8;
-                            this.puffs.forEach((p) => {
-                                ctx.beginPath();
-                                ctx.arc(this.x + p.dx, this.y + p.dy, p.r, 0, Math.PI * 2);
-                                ctx.fill();
-                            });
+                            ctx.translate(this.x, this.y);
+                            ctx.scale(this.scale * this.widthScale, this.scale);
+                            ctx.globalAlpha = this.opacity;
+
+                            let cloudColors = ['#ffffff', '#f8fafc', '#94a3b8'];
+                            if (weatherType === 'fog') cloudColors = ['#f8fafc', '#cbd5e1', '#94a3b8'];
+                            else if (weatherType === 'snow') cloudColors = ['#ffffff', '#e0f2fe', '#94a3b8'];
+                            else if (weatherType === 'rain') cloudColors = ['#e2e8f0', '#94a3b8', '#475569'];
+                            else if (weatherType === 'storm') cloudColors = ['#cbd5e1', '#64748b', '#334155'];
+                            else if (isNight) cloudColors = ['#e2e8f0', '#94a3b8', '#475569'];
+
+                            const cloudGradient = ctx.createLinearGradient(0, -42, 0, 44);
+                            cloudGradient.addColorStop(0, cloudColors[0]);
+                            cloudGradient.addColorStop(0.48, cloudColors[1]);
+                            cloudGradient.addColorStop(1, cloudColors[2]);
+
+                            ctx.beginPath();
+                            ctx.moveTo(-72, 18);
+                            ctx.bezierCurveTo(-84, 5, -75, -15, -54, -15);
+                            ctx.bezierCurveTo(-51, -38, -19, -43, -4, -24);
+                            ctx.bezierCurveTo(7, -49, 44, -43, 50, -20);
+                            ctx.bezierCurveTo(74, -25, 89, -7, 78, 12);
+                            ctx.bezierCurveTo(101, 18, 93, 41, 69, 42);
+                            ctx.lineTo(-53, 42);
+                            ctx.bezierCurveTo(-77, 43, -87, 31, -72, 18);
+                            ctx.closePath();
+                            ctx.fillStyle = cloudGradient;
+                            ctx.shadowColor = isNight ? 'rgba(2, 6, 23, 0.42)' : 'rgba(15, 23, 42, 0.24)';
+                            ctx.shadowBlur = weatherType === 'fog' ? 20 : 14;
+                            ctx.shadowOffsetY = 5;
+                            ctx.fill();
+
+                            ctx.shadowColor = 'transparent';
+                            ctx.shadowBlur = 0;
+                            ctx.shadowOffsetY = 0;
+                            ctx.globalAlpha = this.opacity * 0.32;
+                            ctx.strokeStyle = isNight ? 'rgba(226, 232, 240, 0.32)' : 'rgba(255, 255, 255, 0.48)';
+                            ctx.lineWidth = 0.8;
+                            ctx.stroke();
+
+                            ctx.globalAlpha = this.opacity * 0.26;
+                            const highlight = ctx.createRadialGradient(-27, -23, 1, -27, -23, 49);
+                            highlight.addColorStop(0, cloudColors[0]);
+                            highlight.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                            ctx.beginPath();
+                            ctx.ellipse(-27, -22, 43, 18, -0.12, 0, Math.PI * 2);
+                            ctx.fillStyle = highlight;
+                            ctx.fill();
                             ctx.restore();
                         }
                     }
 
                     const clouds = [];
-                    if (weatherType === 'clouds' || weatherType === 'rain' || weatherType === 'snow') {
+                    if (weatherType === 'clouds' || weatherType === 'fog' || weatherType === 'rain' || weatherType === 'storm' || weatherType === 'snow') {
                         for (let c = 0; c < 3; c++) clouds.push(new Cloud());
                     }
 
                     const particles = [];
-                    if (weatherType === 'rain' || weatherType === 'snow') {
+                    if (weatherType === 'rain' || weatherType === 'storm' || weatherType === 'snow') {
                         for (let p = 0; p < 45; p++) {
                             particles.push({
                                 x: Math.random() * canvas.width,
                                 y: Math.random() * canvas.height,
-                                length: weatherType === 'rain' ? Math.random() * 12 + 8 : Math.random() * 3 + 2,
-                                speed: weatherType === 'rain' ? Math.random() * 4 + 5 : Math.random() * 1 + 1,
+                                length: weatherType === 'rain' || weatherType === 'storm' ? Math.random() * 12 + 8 : Math.random() * 3 + 2,
+                                speed: weatherType === 'rain' || weatherType === 'storm' ? Math.random() * 4 + 5 : Math.random() * 1 + 1,
                                 radius: weatherType === 'snow' ? Math.random() * 2 + 1 : 1
                             });
                         }
                     }
 
+                    const skyPalettes = {
+                        clear: {
+                            day: ['#0284c7', '#38bdf8', '#bae6fd'],
+                            dawn: ['#312e81', '#f97316', '#fde68a'],
+                            dusk: ['#6366f1', '#fb7185', '#fdba74'],
+                            night: ['#020617', '#172554', '#0f172a']
+                        },
+                        clouds: {
+                            day: ['#334155', '#64748b', '#94a3b8'],
+                            dawn: ['#312e81', '#475569', '#c2410c'],
+                            dusk: ['#4f46e5', '#94a3b8', '#fdba74'],
+                            night: ['#0f172a', '#1e293b', '#172554']
+                        },
+                        fog: {
+                            day: ['#64748b', '#94a3b8', '#cbd5e1'],
+                            dawn: ['#475569', '#78716c', '#d6a56a'],
+                            dusk: ['#64748b', '#a8a29e', '#fde68a'],
+                            night: ['#1e293b', '#334155', '#475569']
+                        },
+                        rain: {
+                            day: ['#1e3a5f', '#334155', '#64748b'],
+                            dawn: ['#312e81', '#334155', '#7c2d12'],
+                            dusk: ['#475569', '#64748b', '#fb923c'],
+                            night: ['#020617', '#0f172a', '#1e293b']
+                        },
+                        snow: {
+                            day: ['#38bdf8', '#7dd3fc', '#e0f2fe'],
+                            dawn: ['#3730a3', '#7c6f91', '#fed7aa'],
+                            dusk: ['#6366f1', '#a5b4fc', '#ffedd5'],
+                            night: ['#0f172a', '#1e3a5f', '#334155']
+                        },
+                        storm: {
+                            day: ['#334155', '#475569', '#64748b'],
+                            dawn: ['#312e81', '#44403c', '#7c2d12'],
+                            dusk: ['#4338ca', '#7c3aed', '#c2410c'],
+                            night: ['#020617', '#1e1b4b', '#312e81']
+                        },
+                        unknown: {
+                            day: ['#334155', '#475569', '#64748b'],
+                            dawn: ['#312e81', '#475569', '#c2410c'],
+                            dusk: ['#475569', '#a16207', '#fdba74'],
+                            night: ['#020617', '#172033', '#1e293b']
+                        }
+                    };
+
                     function animateSky() {
                         const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-                        if (isNight) {
-                            grad.addColorStop(0, '#020617');
-                            grad.addColorStop(1, '#0f172a');
-                        } else {
-                            grad.addColorStop(0, '#0284c7');
-                            grad.addColorStop(0.5, '#38bdf8');
-                            grad.addColorStop(1, '#bae6fd');
-                        }
+                        const palette = skyPalettes[weatherType]?.[timeOfDay] || skyPalettes.unknown.day;
+                        grad.addColorStop(0, palette[0]);
+                        grad.addColorStop(0.55, palette[1]);
+                        grad.addColorStop(1, palette[2]);
                         ctx.fillStyle = grad;
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -1509,7 +1647,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         particles.forEach((pt) => {
                             ctx.beginPath();
-                            if (weatherType === 'rain') {
+                            if (weatherType === 'rain' || weatherType === 'storm') {
                                 ctx.strokeStyle = 'rgba(186, 230, 253, 0.6)';
                                 ctx.lineWidth = 1.2;
                                 ctx.moveTo(pt.x, pt.y);

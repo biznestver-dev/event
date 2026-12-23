@@ -1,4 +1,4 @@
-const CACHE_NAME = 'event-kremlin-v21';
+const CACHE_NAME = 'event-kremlin-v27';
 const urlsToCache = [
   './',
   './index.html',
